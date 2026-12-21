@@ -21,6 +21,20 @@ class WebTest(unittest.TestCase):
         self.assertIn("59,87", result)
         self.assertIn("22.09.2026", result)
 
+    def test_repeat_demo(self):
+        from unittest.mock import patch
+        import streamlit as st
+        st.cache_data.clear()
+        self.addCleanup(st.cache_data.clear)
+        with patch("pipeline.web_prediction", return_value=59.87) as run:
+            app = AppTest.from_file("app.py").run(timeout=30)
+            app.radio[0].set_value("Демонстрационный пример").run()
+            for _ in range(2):
+                app.button[0].click().run()
+                self.assertFalse(app.exception)
+                self.assertIn("59,87", app.get("html")[-1].proto.body)
+            run.assert_called_once()
+
     def test_existing(self):
         app = AppTest.from_file("app.py").run(timeout=30)
         app.radio[0].set_value("Существующая инициатива").run()

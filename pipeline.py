@@ -1,5 +1,8 @@
 """Локальный прогноз Lead time по концепции или готовым признакам."""
 import argparse
+from functools import lru_cache
+from threading import RLock
+from io import BytesIO
 import hashlib
 import json
 from datetime import date
@@ -46,6 +49,23 @@ def prepare(doc, card):
     return row.assign(bert_score=0.5)
 
 
+_lock = RLock()
+
+
+@lru_cache(maxsize=1)
+def _regressor(model_version):
+    from widedeep_regression import WideDeepRegression
+    return WideDeepRegression(ROOT / "models", device="cpu").model_composition()
+
+
+def web_prediction(content, card):
+    # Один расчет за раз для общих экземпляров ruBERT и Wide & Deep.
+    with _lock:
+        import torch
+        torch.set_num_threads(1)
+        return float(predict(prepare(BytesIO(content), card))[0])
+
+
 def predict(frame):
     artifacts()
     meta = json.loads((ROOT / "models/wd_reg_meta.json").read_text())
@@ -53,9 +73,8 @@ def predict(frame):
     x = frame[cols].copy()
     if x.empty or x.isna().any().any():
         raise ValueError("Есть незаполненные признаки")
-    from widedeep_regression import WideDeepRegression
-    reg = WideDeepRegression(ROOT / "models", device="cpu").model_composition()
-    y = reg.predict(x)
+    with _lock:
+        y = _regressor((ROOT / "checksums.txt").read_bytes()).predict(x)
     if len(y) != len(x) or not np.isfinite(y).all():
         raise ValueError("Некорректный результат модели")
     return y

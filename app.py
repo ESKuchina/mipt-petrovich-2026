@@ -1,11 +1,10 @@
 import math
 from catalog import load_catalog, options, existing, document, lookup, parse_history, MULTI, SPLITS
 from datetime import date, timedelta
-from io import BytesIO
 from zipfile import BadZipFile
 import streamlit as st
 
-from pipeline import ROOT, artifacts, prepare, predict
+from pipeline import ROOT, artifacts, web_prediction
 
 st.set_page_config(page_title="Срок инициативы", page_icon="📅", layout="wide")
 st.html("""
@@ -83,6 +82,13 @@ modes = ["Новая инициатива", "Существующая иници
 mode = st.radio("Режим расчета", modes, horizontal=True)
 left, right = st.columns([1.45, 1], gap="large")
 key = None
+
+@st.cache_data(show_spinner=False, max_entries=64)
+def catalog_prediction(content, card, model_version):
+    return web_prediction(content, card)
+
+
+bundled = False
 content = None
 card = {}
 with left:
@@ -101,6 +107,7 @@ with left:
             st.subheader(key)
             st.write(card["Summary"])
             content = document(key)
+            bundled = bool(content)
             if content:
                 st.download_button("Скачать концепцию", content, key+".docx", on_click="ignore")
             else:
@@ -173,8 +180,10 @@ with right:
             else:
                 status.write("Модель анализирует документ и рассчитывает срок…")
                 try:
-                    frame = prepare(BytesIO(content), card)
-                    days = float(predict(frame)[0])
+                    if bundled:
+                        days = catalog_prediction(content, card, (ROOT / "checksums.txt").read_bytes())
+                    else:
+                        days = web_prediction(content, card)
                     if days < 0:
                         status.warning("Модель вернула отрицательный срок. Проверьте исходные данные.")
                     else:
