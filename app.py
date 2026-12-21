@@ -120,7 +120,7 @@ card = {}
 with left:
     if mode != modes[0]:
         if mode == modes[1]:
-            raw = st.text_input("Идентификатор инициативы", placeholder="INITIATIVE-2832, 2832 или ссылка на Jira")
+            raw = st.text_input("Идентификатор инициативы", placeholder="INITIATIVE-6205, 6205 или ссылка на Jira")
             key = lookup(raw)
             if raw and key not in df.index:
                 st.warning("Инициатива не найдена в выгрузке. Проверьте номер или выберите режим «Новая инициатива».")
