@@ -1,4 +1,8 @@
 import math
+import hashlib
+import re
+from io import BytesIO
+from docx import Document
 from catalog import load_catalog, options, existing, document, lookup, parse_history, MULTI, SPLITS
 from datetime import date, timedelta
 from zipfile import BadZipFile
@@ -50,6 +54,7 @@ st.html("""
 [data-testid="stFileUploaderDropzoneInstructions"]::after {
   content:"Формат DOCX, до 15 МБ"; font:400 .9rem "Courier New",monospace;
 }
+.st-key-history-file [data-testid="stFileUploaderDropzoneInstructions"]::after {content:"CSV или XLS, до 60 МБ";}
 .estimate {display:flex;align-items:baseline;gap:0.65rem;flex-wrap:wrap;}
 .estimate strong {font:700 2.5rem "Courier New",monospace;color:#0056B8;}
 .estimate span,.end-date {font:400 1rem/1.5 "Courier New",monospace;color:#212936;}
@@ -65,6 +70,27 @@ try:
 except (OSError, ValueError):
     st.error("Проверьте наличие и контрольные суммы файлов в models.")
     st.stop()
+
+# Медиана числа инициатив за 30 дней в обучающей выборке версии 1.0.
+DEFAULT_LOAD = 31
+
+
+def covers_period(history, start):
+    return (not history.empty and history.min().date() <= start - timedelta(days=30)
+            and history.max().date() >= start)
+
+
+def concept_title(content):
+    doc = Document(BytesIO(content))
+    for paragraph in doc.paragraphs[:10]:
+        line = paragraph.text.strip()
+        match = re.match(r"^(?:INITIATIVE-\d+\s*[-–—]|Название инициативы\s*:)\s*(.+)", line, re.I)
+        if match:
+            return re.split(r"\.?\s*Источник концепции\s*:", match[1], maxsplit=1, flags=re.I)[0].strip()
+        if line and paragraph.style and paragraph.style.name == "Title":
+            return line
+    return ""
+
 
 labels = {"team_performer":"Команды-исполнители", "lead_team":"Лидирующая команда",
           "Stream":"Направление инициатора", "client":"Заказчик",
@@ -124,50 +150,67 @@ with left:
         st.subheader("Данные инициативы")
         file = st.file_uploader("Концепция инициативы (DOCX)", type=["docx"], key="new-doc")
         content = file.getvalue() if file else None
-        card = {"Summary": st.text_input("Название инициативы").strip()}
-        a,b = st.columns(2)
-        for i,(field,label) in enumerate(labels.items()):
-            col = (a,b)[i%2]
-            args = dict(placeholder="Выберите или введите значение", accept_new_options=True)
-            if field in MULTI:
-                values = col.multiselect(label, choices[field], **args)
-                card[field] = ", ".join(values)
-            else:
-                card[field] = col.selectbox(label, choices[field], index=None, **args) or ""
-        start = a.date_input("Дата начала реализации", date.today(), format="DD.MM.YYYY")
-        card["_date_taken"] = start.isoformat() if start else ""
-        history = df["_date_taken"]
-        with st.expander("Обновить историю инициатив"):
-            st.write("Загрузите полную выгрузку за нужный период. Она заменит встроенную историю только для новой инициативы.")
-            st.caption("CSV в UTF-8 с колонками Key и _date_taken (ГГГГ-ММ-ДД) или XLS заказчика со вторым листом. По одной строке на инициативу, без текущей инициативы.")
-            upload = st.file_uploader("История инициатив", type=["csv","xls"], max_upload_size=60)
+        start = st.date_input("Предполагаемая дата начала реализации", date.today(), format="DD.MM.YYYY")
+        token = hashlib.sha256(content or b"").hexdigest()
+        title = ""
+        if file:
+            try:
+                title = concept_title(content)
+            except Exception:
+                st.error("Не удалось прочитать документ. Проверьте, что файл открывается в Word, и сохраните его в формате DOCX.")
+                content = None
+        with st.expander("Дополнительные параметры", expanded=False):
+            card = {"Summary": st.text_input("Название инициативы", value=title,
+                    key=f"title-{token}", placeholder="Можно оставить пустым").strip() or "unknown"}
+            if content and not title:
+                st.caption("Название не найдено в документе. При желании введите его вручную.")
+            a, b = st.columns(2)
+            for i, (field, label) in enumerate(labels.items()):
+                col = (a, b)[i % 2]
+                args = dict(placeholder="Выберите или введите значение", accept_new_options=True,
+                            key=f"{token}-{field}")
+                if field in MULTI:
+                    value = ", ".join(col.multiselect(label, choices[field], **args))
+                else:
+                    value = col.selectbox(label, choices[field], index=None, **args)
+                card[field] = (value or "").strip() or "unknown"
+            card["_date_taken"] = start.isoformat() if start else ""
+            history = df["_date_taken"]
+            st.caption("Если доступна полная история, приложение рассчитает количество инициатив автоматически. Введенное вручную число имеет приоритет.")
+            upload = st.file_uploader("Обновить историю инициатив", type=["csv","xls"],
+                                      max_upload_size=60, key="history-file",
+                                      help="Все команды, без подзадач и текущей инициативы. Формат выгрузки описан в README.")
+            confirmed = False
             if upload:
                 try:
                     upload.seek(0)
                     history = parse_history(upload)
                 except Exception:
-                    st.error("Проверьте формат файла, названия столбцов, даты и уникальность номеров.")
-                    history = history.iloc[:0]
-        count = None
-        if start and not history.empty:
-            lower = start - timedelta(days=30)
-            first, last = history.min().date(), history.max().date()
-            st.caption(f"Даты в истории · {first:%d.%m.%Y} — {last:%d.%m.%Y}")
-            covered = first <= lower and last >= start
-            if not covered:
-                st.info(f"История не охватывает весь период с {lower:%d.%m.%Y} по {start:%d.%m.%Y}. Загрузите актуальную выгрузку или укажите число вручную.")
-                if upload:
-                    covered = st.checkbox("Подтверждаю, что выгрузка содержит все инициативы за этот период")
-            if covered:
-                count = int(history.dt.date.between(lower, start).sum()) + 1
-        help_text = "В расчет входят инициативы всех команд, включая текущую инициативу. Подзадачи исключены."
-        if count is None:
-            count = b.number_input("Количество инициатив за 30 дней", min_value=1, value=None,
-                key=f"manual-{start}", help="Укажите число инициатив за период, включая текущую. Подзадачи не учитывайте")
-        else:
-            b.text_input("Количество инициатив за 30 дней", value=str(count), disabled=True, help=help_text)
-            st.caption("Рассчитано по истории всех команд с учетом новой инициативы.")
-        card["n_initiatives_window"] = count
+                    st.warning("Не удалось прочитать выгрузку. Для расчета используется встроенная история.")
+                else:
+                    if start and not covers_period(history, start):
+                        confirmed = st.checkbox("Выгрузка включает все инициативы за нужный период",
+                                                key=f"complete-{upload.file_id}-{start}")
+            automatic = None
+            if start and (confirmed or covers_period(history, start)):
+                automatic = int(history.dt.date.between(start - timedelta(days=30), start).sum()) + 1
+            manual = st.number_input("Количество инициатив за 30 дней", min_value=1, value=None,
+                                     key=f"manual-{token}-{start}",
+                                     placeholder=str(automatic or DEFAULT_LOAD),
+                                     help="Укажите число инициатив всех команд, включая текущую. Подзадачи не учитывайте")
+            card["n_initiatives_window"] = manual or automatic or DEFAULT_LOAD
+            if manual is None:
+                st.caption(f"По истории с учетом текущей инициативы — {automatic}" if automatic else
+                           "История не охватывает весь период. Используется медиана обучающей выборки — 31.")
+        assumptions = []
+        if card["Summary"] == "unknown":
+            assumptions.append("название не указано")
+        if card["team_performer"] == "unknown":
+            assumptions.append("одна команда")
+        if card["Information System"] == "unknown":
+            assumptions.append("одна система")
+        if manual is None and automatic is None:
+            assumptions.append("31 инициатива за 30 дней по медиане обучающей выборки")
 
 with right:
     with st.container(border=True, key="result"):
@@ -175,8 +218,8 @@ with right:
         submit = st.button("Рассчитать срок", type="primary", width="stretch", disabled=not card)
         status = st.empty()
         if submit:
-            if not content or not all(card.values()):
-                status.warning("Загрузите DOCX и заполните все поля формы.")
+            if not content or not card.get("_date_taken"):
+                status.warning("Загрузите концепцию в формате DOCX и укажите дату начала реализации." if mode == modes[0] else "Загрузите концепцию в формате DOCX.")
             else:
                 status.write("Модель анализирует документ и рассчитывает срок…")
                 try:
@@ -195,6 +238,8 @@ with right:
                             <div class="end-date">Прогнозируемая дата завершения
                             <strong>{finish:%d.%m.%Y}</strong></div>
                         """)
+                        if mode == modes[0] and assumptions:
+                            st.caption("Допущения для расчета — " + ", ".join(assumptions) + ". Уточнить их можно в дополнительных параметрах.")
                         if key:
                             fact = float(df.at[key,"target"])
                             delta = days - fact

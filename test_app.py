@@ -50,7 +50,7 @@ class WebTest(unittest.TestCase):
         app = AppTest.from_file("app.py").run(timeout=30)
         app.date_input[0].set_value(date(2024,11,12)).run()
         self.assertFalse(app.exception)
-        self.assertTrue(app.text_input[-1].disabled)
+        self.assertTrue(any("По истории" in item.value for item in app.caption))
         self.assertEqual(len(app.multiselect), 2)
         self.assertEqual(len(app.selectbox), 4)
         app.date_input[0].set_value(date(2026,12,21)).run()
@@ -63,3 +63,49 @@ class WebTest(unittest.TestCase):
         f.name = "history.csv"
         self.assertEqual(len(parse_history(f)),2)
         self.assertEqual(lookup("https://jira.petrovich.tech/browse/INITIATIVE-2832"),"INITIATIVE-2832")
+
+    def new_doc(self):
+        from datetime import date
+        from catalog import document
+        app = AppTest.from_file("app.py").run(timeout=30)
+        app.date_input[0].set_value(date(2026, 12, 21)).run()
+        app.file_uploader[0].upload("concept.docx", document("INITIATIVE-6004")).run()
+        self.assertFalse(app.exception)
+        self.assertIn("Расширение", app.text_input[0].value)
+        return app
+
+    @unittest.skipUnless(os.getenv("RUN_MODEL_TEST"), "Требуется ruBERT")
+    def test_minimal_real(self):
+        app = self.new_doc()
+        app.button[0].click().run(timeout=240)
+        self.assertFalse(app.exception)
+        self.assertIn("календарного дня", app.get("html")[-1].proto.body)
+        self.assertIn("31 инициатива", app.caption[-1].value)
+
+    def test_override(self):
+        from unittest.mock import patch
+        with patch("pipeline.web_prediction", return_value=42) as run:
+            app = self.new_doc()
+            app.text_input[0].set_value("Новое название").run()
+            app.number_input[0].set_value(17).run()
+            app.multiselect[0].select("B2B").run()
+            app.button[0].click().run()
+            card = run.call_args.args[1]
+            self.assertEqual(card["n_initiatives_window"], 17)
+            self.assertEqual(card["Summary"], "Новое название")
+            self.assertEqual(card["team_performer"], "B2B")
+            self.assertEqual(card["client"], "unknown")
+
+    def test_no_title(self):
+        from io import BytesIO
+        from docx import Document
+        from unittest.mock import patch
+        doc = Document()
+        doc.add_paragraph("Описание бизнес-процесса")
+        buf = BytesIO()
+        doc.save(buf)
+        with patch("pipeline.web_prediction", return_value=20) as run:
+            app = AppTest.from_file("app.py").run(timeout=30)
+            app.file_uploader[0].upload("new.docx", buf.getvalue()).run()
+            app.button[0].click().run()
+            self.assertEqual(run.call_args.args[1]["Summary"], "unknown")
