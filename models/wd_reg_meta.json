@@ -1,0 +1,58 @@
+{
+  "objective": "rmse",
+  "wide_cols": [
+    "team_performer",
+    "lead_team",
+    "Stream",
+    "quarter"
+  ],
+  "crossed_cols": [
+    [
+      "team_performer",
+      "quarter"
+    ]
+  ],
+  "deep_cat_cols": [
+    "is_multiteam",
+    "is_multi_system",
+    "client",
+    "performer",
+    "month"
+  ],
+  "deep_cont_cols": [
+    "doc_n_words",
+    "doc_n_sections_filled",
+    "doc_n_reqs",
+    "doc_n_risks",
+    "doc_n_systems_mentioned",
+    "doc_req_avg_len",
+    "n_initiatives_window",
+    "bert_score"
+  ],
+  "text_cols": [
+    "Summary"
+  ],
+  "text_config": {
+    "Summary": {
+      "maxlen": 50,
+      "embed_dim": 64,
+      "n_layers": 1,
+      "hidden_dim": 32,
+      "rnn_dropout": 0.2
+    }
+  },
+  "mlp_hidden_dims": [
+    128,
+    64,
+    32
+  ],
+  "head_hidden_dims": [
+    128,
+    64
+  ],
+  "wide_input_dim": 139,
+  "pred_dim": 1,
+  "head_dropout": 0.2,
+  "mlp_dropout": 0.2,
+  "batch_size": 8
+}

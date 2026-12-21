@@ -1,0 +1,15 @@
+numpy==1.26.4
+pandas==2.2.3
+python-docx==1.2.0
+scikit-learn==1.9.0
+pytorch-widedeep==1.7.0
+torch==2.14.0
+torchvision==0.29.2
+torchmetrics==1.9.0
+transformers==5.27.1
+bert-score==0.3.13
+spacy==3.8.21
+opencv-contrib-python==4.11.0.86
+xlrd==2.0.1
+socksio==1.0.0
+streamlit==1.68.0

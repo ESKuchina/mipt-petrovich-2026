@@ -1,0 +1,69 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Виртуальные окружения
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Данные и артефакты проекта
+Хакатон_инициативы.xls
+Концепции/
+*.pkl
+*.joblib
+*.parquet
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# Логи и кэш
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Тестовый ноутбук
+test.ipynb
+/models/*
+*.pt
+*.csv
+*.docx
+*.xls*
+*.zip
+*.json
+!example.json
+private/
+*.bundle
+
+data/
+.env*
+.streamlit/secrets.toml
+!/models/tab_preprocessor.pkl
+!/models/text_preprocessor_Summary.pkl
+!/models/wd_reg_meta.json
+!/models/wd_regression.pt
+!/models/wide_preprocessor.pkl
+!/examples/INITIATIVE-5446.docx
+!/examples/INITIATIVE-6004.docx
+!/examples/INITIATIVE-2832.docx
+!/examples/initiatives.csv
+!/examples/test_features.csv
