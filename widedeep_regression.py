@@ -24,9 +24,8 @@ class WideDeepRegression:
     Загрузка обученной WideDeep-модели регрессии + инференс на новых данных.
     """
 
-    def __init__(self, models_dir, datasets_dir=None, device=None):
+    def __init__(self, models_dir, device=None):
         self.models_dir = Path(models_dir)
-        self.datasets_dir = Path(datasets_dir) if datasets_dir else None
 
         if device is None:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"

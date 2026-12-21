@@ -20,8 +20,6 @@ ENV/
 *.ipynb_checkpoints
 
 # Данные и артефакты проекта
-Хакатон_инициативы.xls
-Концепции/
 *.pkl
 *.joblib
 *.parquet
@@ -54,7 +52,12 @@ test.ipynb
 private/
 *.bundle
 
-data/
+/data/*
+!/data/concepts/
+/data/concepts/*
+!/data/concepts/INITIATIVE-[0-9]*.docx
+!/data/initiatives.csv
+!/data/test_features.csv
 .env*
 .streamlit/secrets.toml
 !/models/tab_preprocessor.pkl
@@ -62,8 +65,3 @@ data/
 !/models/wd_reg_meta.json
 !/models/wd_regression.pt
 !/models/wide_preprocessor.pkl
-!/examples/INITIATIVE-5446.docx
-!/examples/INITIATIVE-6004.docx
-!/examples/INITIATIVE-2832.docx
-!/examples/initiatives.csv
-!/examples/test_features.csv

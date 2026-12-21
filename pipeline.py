@@ -4,7 +4,7 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
-from zipfile import ZipFile
+from catalog import DATA, FIELDS
 
 import numpy as np
 import pandas as pd
@@ -16,25 +16,16 @@ from initial_text_fields import extract_text_fields
 ROOT = Path(__file__).resolve().parent
 
 
-def artifacts(archive=None):
+def artifacts():
     for line in (ROOT / "checksums.txt").read_text().splitlines():
         digest, name = line.split()
-        path = ROOT / name
-        if archive:
-            with ZipFile(archive) as z:
-                data = z.read("widedeep_model_inference/" + name)
-        else:
-            data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
+        if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != digest:
             raise ValueError(f"Файл отличается от оригинала: {name}")
-        if archive:
-            path.parent.mkdir(exist_ok=True)
-            path.write_bytes(data)
 
 
 def prepare(doc, card):
-    for key in json.loads((ROOT / "example.json").read_text(encoding="utf8")):
-        if key != "n_initiatives_window" and (
+    for key in [*FIELDS, "_date_taken"]:
+        if (
             not isinstance(card.get(key), str) or not card[key].strip()
         ):
             raise ValueError(f"Заполните поле {key}")
@@ -73,16 +64,12 @@ def predict(frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("install").add_argument("archive", type=Path)
-    commands.add_parser("check").add_argument("csv", type=Path)
+    commands.add_parser("check").add_argument("csv", type=Path, nargs="?", default=DATA / "test_features.csv")
     one = commands.add_parser("predict")
     one.add_argument("docx", type=Path)
     one.add_argument("card", type=Path)
     args = parser.parse_args()
-    if args.action == "install":
-        artifacts(args.archive)
-        print("Пять файлов модели проверены и установлены")
-    elif args.action == "check":
+    if args.action == "check":
         df = pd.read_csv(args.csv)
         actual = df.pop("target").to_numpy(float)
         err = predict(df) - actual

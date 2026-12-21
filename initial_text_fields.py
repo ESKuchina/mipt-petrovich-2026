@@ -229,7 +229,3 @@ def extract_text_fields_from_folder(
     for name, err in errors:
         print(f"Ошибка обработки {name}: {err}")
     return df
-
-
-if __name__ == "__main__":
-    print(extract_text_fields_from_folder("."))

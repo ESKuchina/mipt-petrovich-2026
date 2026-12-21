@@ -104,7 +104,7 @@ with left:
             if content:
                 st.download_button("Скачать концепцию", content, key+".docx", on_click="ignore")
             else:
-                st.info("Для этой инициативы в локальной папке нет концепции. Загрузите исходный документ для расчета.")
+                st.info("Для этой инициативы нет концепции в каталоге. Загрузите исходный документ для расчета.")
                 file = st.file_uploader("Концепция инициативы (DOCX)", type=["docx"], key="doc-"+key)
                 content = file.getvalue() if file else None
             with st.expander("Исходные данные инициативы", expanded=mode==modes[1]):
