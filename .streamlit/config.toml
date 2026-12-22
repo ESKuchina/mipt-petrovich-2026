@@ -5,6 +5,6 @@ backgroundColor="#FFFFFF"
 secondaryBackgroundColor="#F6F7F9"
 textColor="#212936"
 [server]
-maxUploadSize=15
+maxUploadSize=61
 [browser]
 gatherUsageStats=false
