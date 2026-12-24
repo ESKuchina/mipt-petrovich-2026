@@ -6,6 +6,7 @@ from streamlit.testing.v1 import AppTest
 class WebTest(unittest.TestCase):
     def test_empty_form(self):
         app = AppTest.from_file("app.py").run(timeout=30)
+        app.radio[0].set_value("Новая инициатива").run()
         app.button[0].click().run()
         self.assertFalse(app.exception)
         self.assertTrue(app.warning)
@@ -48,6 +49,7 @@ class WebTest(unittest.TestCase):
     def test_auto_count(self):
         from datetime import date
         app = AppTest.from_file("app.py").run(timeout=30)
+        app.radio[0].set_value("Новая инициатива").run()
         app.date_input[0].set_value(date(2024,11,12)).run()
         self.assertFalse(app.exception)
         self.assertTrue(any("По истории" in item.value for item in app.caption))
@@ -69,6 +71,7 @@ class WebTest(unittest.TestCase):
         from datetime import date
         from catalog import document
         app = AppTest.from_file("app.py").run(timeout=30)
+        app.radio[0].set_value("Новая инициатива").run()
         app.date_input[0].set_value(date(2026, 12, 21)).run()
         app.file_uploader[0].upload("concept.docx", document("INITIATIVE-6004")).run()
         self.assertFalse(app.exception)
@@ -108,6 +111,7 @@ class WebTest(unittest.TestCase):
         doc.save(buf)
         with patch("pipeline.web_prediction", return_value=20) as run:
             app = AppTest.from_file("app.py").run(timeout=30)
+            app.radio[0].set_value("Новая инициатива").run()
             app.file_uploader[0].upload("new.docx", buf.getvalue()).run()
             app.number_input[0].set_value(22).run()
             app.button[0].click().run()
@@ -151,6 +155,7 @@ class WebTest(unittest.TestCase):
                  "INITIATIVE-2,2026-08-22 12:00,C,Team,1")
         with patch("pipeline.web_prediction",return_value=42) as run:
             app=AppTest.from_file("app.py").run(timeout=30)
+            app.radio[0].set_value("Новая инициатива").run()
             app.date_input[0].set_value(date(2026,8,21)).run()
             app.file_uploader[0].upload("new.docx",document("INITIATIVE-6205")).run()
             app.file_uploader[1].upload("history.csv",history.encode()).run()
@@ -196,6 +201,7 @@ class WebTest(unittest.TestCase):
                       "Дата взятия в работу":[None,"2026-12-01"]}).to_excel(
                           buf, sheet_name="Детализация",index=False,engine="openpyxl")
         app=AppTest.from_file("app.py").run(timeout=30)
+        app.radio[0].set_value("Новая инициатива").run()
         app.date_input[0].set_value(date(2026,12,21)).run()
         app.file_uploader[0].upload("new.docx",document("INITIATIVE-6205")).run()
         app.file_uploader[1].upload("data.xlsx",buf.getvalue()).run()

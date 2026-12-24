@@ -11,14 +11,14 @@ from time_features import add_time_features
 DEFAULT_LOAD = 31  # Медиана n_initiatives_window в dataset_train.csv
 
 
-def read_history(file):
+def read_history(file, *, with_targets=False):
     file.seek(0)
     if file.name.lower().endswith((".xls", ".xlsx")):
         with pd.ExcelFile(file) as book:
             tables = []
             for name in book.sheet_names:
                 headers = book.parse(name, nrows=0).rename(columns=RENAME_MAP).columns
-                if "Key" not in headers or not set(headers).intersection([*FIELDS, "_date_taken"]):
+                if "Key" not in headers or (not with_targets and not set(headers).intersection([*FIELDS, "_date_taken"])):
                     continue
                 data = book.parse(name, dtype=str)
                 if "issuetype" in data:
@@ -32,9 +32,17 @@ def read_history(file):
             frames = [frame for _,frame in sorted(tables,key=lambda item:item[0])]
             merged = combine_histories(*frames)
             merged["_date_taken"] = pd.concat([f["_date_taken"] for f in frames]).groupby(level=0).first()
+            if with_targets:
+                registers = [frame for primary, frame in tables if primary]
+                keys = list(dict.fromkeys(k for frame in (registers or frames) for k in frame.index))
+                return merged, keys
             return merged
-    data = pd.read_csv(file, sep=None, engine="python", dtype=str, encoding="utf-8-sig")
-    return normalize_rows(data)
+    first = file.readline().decode("utf-8-sig").strip()
+    file.seek(0)
+    data = pd.read_csv(file, sep="," if first.strip('"') == "Key" else None,
+                       engine="python", dtype=str, encoding="utf-8-sig")
+    rows = normalize_rows(data)
+    return (rows, list(rows.index)) if with_targets else rows
 
 
 def normalize_rows(data):

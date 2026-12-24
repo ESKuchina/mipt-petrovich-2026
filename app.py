@@ -54,7 +54,15 @@ st.html("""
 [data-testid="stFileUploaderDropzoneInstructions"]::after {
   content:"Формат DOCX, до 15 МБ"; font:400 .9rem "Courier New",monospace;
 }
-:is(.st-key-history-file,.st-key-extra-file) [data-testid="stFileUploaderDropzoneInstructions"]::after {content:"XLS, XLSX или CSV, до 60 МБ";}
+:is(.st-key-history-file,.st-key-extra-file,.st-key-batch-sheet) [data-testid="stFileUploaderDropzoneInstructions"]::after {content:"XLS, XLSX или CSV, до 60 МБ";}
+.st-key-batch-dir [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileUploaderDropzoneInstructions"]) button::after {content:"Выбрать папку";}
+.st-key-batch-files [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileUploaderDropzoneInstructions"]) button::after {content:"Выбрать файлы";}
+:is(.st-key-batch-dir,.st-key-batch-files) [data-testid="stFileUploaderDropzoneInstructions"]::after {content:"DOCX, до 15 МБ на файл";}
+:is(.st-key-batch-dir,.st-key-batch-files,.st-key-batch-sheet) [data-testid="stFileUploaderDropzone"] {
+  height: 7rem !important; min-height:7rem !important; max-height:7rem !important;
+  overflow:auto; align-items:center;
+}
+.st-key-batch-list pre {font-family:"Courier New",monospace;white-space:pre-wrap;overflow-wrap:anywhere;}
 .estimate {display:flex;align-items:baseline;gap:0.65rem;flex-wrap:wrap;}
 .estimate strong {font:700 2.5rem "Courier New",monospace;color:#0056B8;}
 .estimate span,.end-date {font:400 1rem/1.5 "Courier New",monospace;color:#212936;}
@@ -83,7 +91,8 @@ def directory():
 
 
 df, choices = directory()
-modes = ["Новая инициатива", "Существующая инициатива", "Демонстрационный пример"]
+BATCH, NEW, EXISTING, DEMO = "Несколько инициатив", "Новая инициатива", "Существующая инициатива", "Демонстрационный пример"
+modes = [BATCH, NEW, EXISTING, DEMO]
 mode = st.radio("Режим расчета", modes, horizontal=True)
 left, right = st.columns([1.45, 1], gap="large")
 key = None
@@ -101,17 +110,23 @@ def session_read(name, file, parse):
     return cached[1]
 
 
-if mode != modes[0]:
+if mode != NEW:
     st.session_state.pop("parsed_doc", None)
     st.session_state.pop("parsed_history", None)
     st.session_state.pop("parsed_extra", None)
+
+if mode == BATCH:
+    from batch import show_batch
+    show_batch(df, web_prediction)
+    st.stop()
+st.session_state.pop("batch_data", None)
 
 bundled = False
 content = None
 card = {}
 with left:
-    if mode != modes[0]:
-        if mode == modes[1]:
+    if mode != NEW:
+        if mode == EXISTING:
             raw = st.text_input("Идентификатор инициативы", placeholder="INITIATIVE-6205, 6205 или ссылка на Jira")
             key = lookup(raw)
             if raw and key not in df.index:
@@ -132,7 +147,7 @@ with left:
                 st.info("Для этой инициативы нет концепции в каталоге. Загрузите исходный документ для расчета.")
                 file = st.file_uploader("Концепция инициативы (DOCX)", type=["docx"], max_upload_size=15, key="doc-"+key)
                 content = file.getvalue() if file else None
-            with st.expander("Исходные данные инициативы", expanded=mode==modes[1]):
+            with st.expander("Исходные данные инициативы", expanded=mode==EXISTING):
                 for field, label in labels.items():
                     value = card[field] if card[field] != "unknown" else "Нет данных"
                     st.write(f"{label} · {value}")
@@ -320,7 +335,7 @@ with right:
         status = st.empty()
         if submit:
             if not content or not card.get("_date_taken"):
-                status.warning("Загрузите концепцию в формате DOCX и укажите дату начала реализации." if mode == modes[0] else "Загрузите концепцию в формате DOCX.")
+                status.warning("Загрузите концепцию в формате DOCX и укажите дату начала реализации." if mode == NEW else "Загрузите концепцию в формате DOCX.")
             elif not card.get("n_initiatives_window"):
                 status.warning("Укажите нагрузку в разделе «История инициатив».")
             else:
@@ -341,7 +356,7 @@ with right:
                             <div class="end-date">Прогнозируемая дата завершения
                             <strong>{finish:%d.%m.%Y}</strong></div>
                         """)
-                        if mode == modes[0] and assumptions:
+                        if mode == NEW and assumptions:
                             st.caption("Допущения для расчета — " + ", ".join(assumptions) + ".")
                         if key:
                             fact = float(df.at[key,"target"])
