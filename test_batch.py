@@ -63,7 +63,7 @@ class BatchTest(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertEqual(len(app.dataframe),1)
             df = app.dataframe[0].value
-            self.assertEqual(df.shape,(2,3))
+            self.assertEqual(df.shape,(2,4))
             self.assertEqual(df.iloc[:,1].tolist(),[59.87,44.48])
             self.assertTrue(df.iloc[0,0].startswith("INITIATIVE-2832"))
 
@@ -184,7 +184,7 @@ class BatchTest(unittest.TestCase):
         self.assertFalse(app.exception)
         df = app.dataframe[0].value
         self.assertEqual(df.iloc[:,1].tolist(),[10.5,59.87])
-        self.assertEqual(df.iloc[:,2].tolist(),["Выгрузка + медианы","Выгрузка + DOCX"])
+        self.assertEqual(df.iloc[:,3].tolist(),["Выгрузка без DOCX","Выгрузка + DOCX"])
         self.assertTrue(df.iloc[0,0].startswith("INITIATIVE-2832"))
 
     def test_bad_doc_is_not_absent(self):

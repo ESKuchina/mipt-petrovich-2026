@@ -20,6 +20,7 @@ class WebTest(unittest.TestCase):
         self.assertFalse(app.exception)
         result = app.get("html")[-1].proto.body
         self.assertIn("59,87", result)
+        self.assertIn("45,01 ч", result)
         self.assertIn("22.09.2026", result)
 
     def test_repeat_demo(self):
@@ -84,7 +85,7 @@ class WebTest(unittest.TestCase):
         app.checkbox[0].check().run()
         app.button[0].click().run(timeout=240)
         self.assertFalse(app.exception)
-        self.assertIn("календарного дня", app.get("html")[-1].proto.body)
+        self.assertIn("Срок реализации, календарных дней", app.get("html")[-1].proto.body)
         self.assertIn("31 инициатива", app.caption[-1].value)
 
     def test_override(self):

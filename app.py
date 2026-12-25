@@ -1,4 +1,5 @@
 import math
+import effort
 import pandas as pd
 import hashlib
 import re
@@ -26,7 +27,7 @@ st.html("""
 [data-testid="stMetricValue"] {color:#0056B8;font-weight:700;}
 .st-key-result {background:#F6F7F9; border-color:#DADDE2 !important;}
 .stApp input {font-size:1rem;}
-.st-key-result button[kind="primary"] {min-height:60px;width:100%;background:#0056B8;color:white;}
+.st-key-result button[kind="primary"] {min-height:48px;width:100%;background:#0056B8;color:white;}
 .st-key-result button[kind="primary"] p {font-size:1.22rem;font-weight:700;}
 .st-key-result button[kind="primary"]:hover {box-shadow:0 3px 8px #0002;}
 [data-testid="stStatusWidgetRunningIcon"] > * {display:none !important;}
@@ -71,8 +72,8 @@ st.html("""
 </style>
 <div class="case-label">ПРОЕКТНЫЙ ПРАКТИКУМ 2026 / Кейс 1. Петрович-ТЕХ</div>
 """)
-st.title("Расчет срока реализации ИТ-инициативы")
-st.write("Оценка в календарных днях от начала работы до выкладки.")
+st.title("Прогноз срока и трудозатрат ИТ-инициативы")
+st.write("Срок от начала работы до выкладки и суммарные трудозатраты.")
 try:
     artifacts()
 except (OSError, ValueError):
@@ -328,49 +329,78 @@ with left:
         if typical:
             assumptions.append("31 инициатива за 30 дней по медиане обучающей выборки")
 
+# single-hours-panel-v2
 with right:
-    with st.container(border=True, key="result"):
-        st.subheader("Прогноз срока реализации")
-        submit = st.button("Рассчитать срок", type="primary", width="stretch", disabled=not card)
+    with st.container(border=True, key="result", gap="xsmall"):
+        st.subheader("Срок и трудозатраты")
+        submit = st.button("Рассчитать", type="primary", width="stretch", disabled=not card)
         status = st.empty()
+        signature = (mode, key, repr(sorted(card.items())), hashlib.sha256(content or b"").hexdigest(),
+                     effort.version(), (ROOT / "checksums.txt").read_bytes())
+        saved = st.session_state.get("single_forecast_v2")
+        if submit or not saved or saved[0] != signature:
+            st.session_state.pop("single_forecast_v2", None)
+            saved = None
+
+        def draw_forecast(hours, days, finish, busy=False):
+            hv = "—" if hours is None else f"{hours:.2f}".replace(".", ",") + " ч"
+            dv = ("Расчет…" if busy else "—") if days is None else f"{days:.2f}".replace(".", ",")
+            end = finish.strftime("%d.%m.%Y") if finish else "—"
+            # compact-hours-v3
+            details = ""
+            if not busy and days is not None and key and key in df.index:
+                fact = float(df.at[key,"target"])
+                delta = days - fact
+                direction = "выше" if delta > 0 else "ниже"
+                text = f"Прогноз {direction} факта на {abs(delta):.2f} дн.".replace(".", ",", 1) if abs(delta)>=0.005 else "Прогноз совпал с фактом"
+                if fact and abs(delta)>=0.005:
+                    text += f" ({abs(delta)/fact:.1%})".replace(".", ",")
+                from html import escape
+                split = df.at[key,"split"]
+                note = SPLITS[split] + (" · Модель срока обучалась на этой инициативе." if split=="train" else "")
+                details = (f'<div style="border-top:1px solid #DADDE2;margin-top:10px;padding-top:9px">'
+                           f'<div>Фактический срок · {fact:g} дн.</div>'
+                           f'<div style="margin-top:4px">{escape(text)}</div>'
+                           f'<div style="color:#646b76;font-size:0.87rem;margin-top:6px">{escape(note)}</div></div>')
+            status.html(f"""
+                <div style="font:400 1rem/1.35 'Courier New',monospace;color:#212936">
+                    <div>Прогноз трудозатрат</div>
+                    <div class="estimate"><strong>{hv}</strong></div>
+                    <div style="margin-top:6px">Срок реализации, календарных дней</div>
+                    <div class="estimate"><strong>{dv}</strong></div>
+                    <div class="end-date" style="margin-top:9px;padding-top:8px">Прогнозируемая дата завершения
+                    <strong>{end}</strong></div>{details}
+                </div>""")
+
         if submit:
             if not content or not card.get("_date_taken"):
-                status.warning("Загрузите концепцию в формате DOCX и укажите дату начала реализации." if mode == NEW else "Загрузите концепцию в формате DOCX.")
+                st.warning("Загрузите концепцию в формате DOCX и укажите дату начала реализации." if mode == NEW else "Загрузите концепцию в формате DOCX.")
             elif not card.get("n_initiatives_window"):
-                status.warning("Укажите нагрузку в разделе «История инициатив».")
+                st.warning("Укажите нагрузку в разделе «История инициатив».")
             else:
-                status.write("Модель анализирует документ и рассчитывает срок…")
+                status.write("Рассчитываем трудозатраты…")
+                hours = effort.optional(card,content)
+                draw_forecast(hours,None,None,True)
+                days = finish = None
                 try:
-                    if bundled:
-                        days = catalog_prediction(content, card, (ROOT / "checksums.txt").read_bytes())
-                    else:
-                        days = web_prediction(content, card)
-                    if days < 0:
-                        status.warning("Модель вернула отрицательный срок. Проверьте исходные данные.")
-                    else:
-                        finish = date.fromisoformat(card["_date_taken"]) + timedelta(days=math.ceil(days))
-                        duration = f"{days:.2f}".replace(".", ",")
-                        status.html(f"""
-                            <div class="estimate"><strong>{duration}</strong>
-                            <span>календарного дня</span></div>
-                            <div class="end-date">Прогнозируемая дата завершения
-                            <strong>{finish:%d.%m.%Y}</strong></div>
-                        """)
-                        if mode == NEW and assumptions:
-                            st.caption("Допущения для расчета — " + ", ".join(assumptions) + ".")
-                        if key:
-                            fact = float(df.at[key,"target"])
-                            delta = days - fact
-                            direction = "выше" if delta > 0 else "ниже"
-                            text = f"Прогноз {direction} факта на {abs(delta):.2f} дн.".replace(".", ",", 1) if abs(delta)>=0.005 else "Прогноз совпал с фактом"
-                            if fact and abs(delta)>=0.005:
-                                text += f" ({abs(delta)/fact:.1%})".replace(".", ",")
-                            st.divider()
-                            st.write(f"Фактический срок · {fact:g} дн.")
-                            st.write(text)
-                            split = df.at[key,"split"]
-                            st.caption(SPLITS[split] + (" · Модель обучалась на этой инициативе." if split=="train" else ""))
-                except (BadZipFile, KeyError, ValueError, IndexError):
-                    status.error("Проверьте содержимое DOCX и поля формы.")
-                except OSError:
-                    status.error("Проверьте доступ к ruBERT и файлам модели.")
+                    value = float(catalog_prediction(content,card,signature[-1]) if bundled else web_prediction(content,card))
+                    if not math.isfinite(value) or value < 0:
+                        raise ValueError("Недопустимый срок")
+                    finish = date.fromisoformat(card["_date_taken"]) + timedelta(days=math.ceil(value))
+                    days = value
+                except Exception:
+                    import logging
+                    logging.exception("Ошибка прогноза срока")
+                saved = (signature, hours, days, finish)
+                st.session_state["single_forecast_v2"] = saved
+        if not saved:
+            draw_forecast(None,None,None)
+        else:
+            _, hours, days, finish = saved
+            draw_forecast(hours,days,finish)
+            if hours is None:
+                st.warning("Не удалось рассчитать трудозатраты. Проверьте DOCX и комплект CatBoost.")
+            if days is None:
+                st.warning("Не удалось рассчитать срок. Проверьте DOCX и доступ к модели Wide & Deep.")
+            if mode == NEW and assumptions:
+                st.caption("Допущения для расчета — " + ", ".join(assumptions) + ".")

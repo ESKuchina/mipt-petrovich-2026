@@ -1,0 +1,63 @@
+{
+  "target": "target",
+  "features": [
+    "lead_team",
+    "Stream",
+    "is_multiteam",
+    "is_multi_system",
+    "doc_n_paras",
+    "doc_n_tables",
+    "doc_n_words",
+    "doc_n_headings",
+    "doc_heading_avg_len",
+    "doc_section_coverage",
+    "doc_section_fill_ratio",
+    "doc_section_text_len",
+    "doc_n_sections_filled",
+    "doc_n_reqs",
+    "doc_n_reqs_p1",
+    "doc_req_avg_len",
+    "doc_n_stakeholders",
+    "doc_n_risks",
+    "doc_risk_strong_share",
+    "doc_opt_text_len",
+    "doc_n_systems_mentioned",
+    "doc_n_jira_links",
+    "doc_n_conf_links",
+    "doc_n_initiative_refs",
+    "doc_n_instructions",
+    "month",
+    "quarter",
+    "dayofweek",
+    "n_initiatives_window",
+    "performer_cat",
+    "performer_share",
+    "performer_bucket",
+    "team_cat",
+    "team_share",
+    "team_bucket",
+    "client_cat",
+    "client_share",
+    "client_bucket",
+    "sys_cat",
+    "n_systems"
+  ],
+  "cat_features": [
+    "lead_team",
+    "Stream",
+    "performer_cat",
+    "team_cat",
+    "client_cat",
+    "sys_cat"
+  ],
+  "best_config": {
+    "depth": 4,
+    "learning_rate": 0.03
+  },
+  "best_iteration": 43,
+  "metrics_val": {
+    "MAE": 6.791277105157882,
+    "RMSE": 18.65114084589187,
+    "R2": 0.2195647823956678
+  }
+}

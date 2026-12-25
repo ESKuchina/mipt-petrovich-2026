@@ -65,3 +65,7 @@ private/
 !/models/wd_reg_meta.json
 !/models/wd_regression.pt
 !/models/wide_preprocessor.pkl
+
+# Файлы модели трудозатрат
+!/effort/model/encoders.json
+!/effort/model/manifest.json

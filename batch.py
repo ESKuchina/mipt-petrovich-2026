@@ -1,5 +1,6 @@
 """Сопоставление концепций по Key. Результаты принадлежат текущему сеансу."""
 import logging
+import effort
 import os
 from datetime import datetime
 from uuid import uuid4
@@ -106,10 +107,10 @@ def forecast(files, items, base, sheet, starts, median, predict, progress):
     for key, _, issue in items:
         if key in starts and starts[key] is not None:
             history.loc[key] = pd.Timestamp(starts[key])
-    values, issues = [], []
+    values, issues, hours = [], [], []
     for i, (file, (key, label, issue)) in enumerate(zip(files, items), 1):
         progress(i, len(items))
-        value = None
+        value = cost = None
         if not issue:
             start = history.loc[key]
             full = covers(base["_date_taken"], start, sheet["_date_taken"])
@@ -122,6 +123,9 @@ def forecast(files, items, base, sheet, starts, median, predict, progress):
                     card["Summary"] = label.split(" · ", 1)[1]
                 card["_date_taken"] = start.date().isoformat()
                 card["n_initiatives_window"] = workload(history,start,key) if full else DEFAULT_LOAD
+                cost = effort.optional(card, file.getvalue() if file is not None else None)
+                if cost is None:
+                    issues.append((key,"Не удалось рассчитать трудозатраты"))
                 try:
                     days = (excel_prediction(card) if file is None
                             else float(predict(file.getvalue(), card)))
@@ -134,9 +138,10 @@ def forecast(files, items, base, sheet, starts, median, predict, progress):
                     logging.exception("Ошибка прогноза по инициативе %s", i)
                     issue = "Не удалось рассчитать срок"
         values.append(value)
+        hours.append(cost)
         if issue:
             issues.append((key,issue))
-    return values, issues
+    return values, issues, hours
 
 
 def result_csv(result):
@@ -164,9 +169,9 @@ def save_local(payload):
 
 def excel_text(result):
     rows = [list(result.columns)]
-    for label, days, source in result.itertuples(index=False, name=None):
-        value = "" if pd.isna(days) else f"{days:.2f}".replace(".", ",")
-        rows.append([re.sub(r"[\r\n\t]+", " ", label), value, source])
+    for row in result.itertuples(index=False,name=None):
+        numbers = ["" if pd.isna(n) else f"{n:.2f}".replace(".",",") for n in row[1:-1]]
+        rows.append([re.sub(r"[\r\n\t]+"," ",row[0]),*numbers,row[-1]])
     return "\n".join("\t".join(row) for row in rows)
 
 
@@ -201,8 +206,8 @@ def show_batch(base, predict):
     st.write(f"Инициатив в списке — {len(items)} · С DOCX — {len(good)-len(fallback)} · "
              f"Без DOCX — {len(fallback)} · Пропущено — {len(skipped)}")
     if fallback:
-        with st.expander(f"Предварительный расчет без концепции ({len(fallback)})"):
-            st.caption("Семь признаков концепции заменены медианами обучающей выборки.")
+        with st.expander(f"Инициативы без концепции ({len(fallback)})"):
+            st.caption("Для прогноза срока используются медианы признаков документа, для трудозатрат признаки документа заполнены нулями.")
             st.text("\n".join(fallback))
     if skipped:
         with st.expander(f"Пропущенные инициативы ({len(skipped)})", expanded=True):
@@ -240,10 +245,10 @@ def show_batch(base, predict):
         st.warning(f"Не хватает истории за 30 суток для {len(incomplete)} инициатив. "
                    "Дополните выгрузку или выберите медиану, иначе эти строки останутся без прогноза.")
     median = st.checkbox(f"При нехватке истории за 30 суток использовать медиану — {DEFAULT_LOAD} инициатива")
-    settings = (tuple(starts.items()), median)
+    settings = (tuple(starts.items()), median, effort.version())
     if state.get("settings") != settings:
         state.pop("result", None)
-    if st.button("Рассчитать сроки", type="primary", disabled=not good or None in starts.values()):
+    if st.button("Рассчитать", type="primary", disabled=not good or None in starts.values()):
         bar = st.progress(0)
         def progress(i,total):
             bar.progress((i-1)/total, text=f"Обработка инициативы {i} из {total}")
@@ -252,14 +257,15 @@ def show_batch(base, predict):
         bar.empty()
     if "result" not in state:
         return
-    values, issues = state["result"]
+    values, issues, hours = state["result"]
     column = "Прогноз срока реализации, календарных дней"
     st.subheader("Результаты расчета")
-    sources = ["Пропущено" if issue else "Выгрузка + медианы" if file is None else "Выгрузка + DOCX"
+    sources = ["Пропущено" if issue else "Выгрузка без DOCX" if file is None else "Выгрузка + DOCX"
                for file, (_, _, issue) in zip(files, items)]
     result = pd.DataFrame({"Инициатива": labels, column: pd.array(values, dtype="Float64"),
-                           "Источник данных": sources})
+                           effort.COLUMN: pd.array(hours,dtype="Float64"), "Источник данных": sources})
     st.caption(f"Рассчитано сроков — {result[column].count()} из {len(result)}")
+    st.caption(f"Рассчитано оценок трудозатрат — {result[effort.COLUMN].count()} из {len(result)}")
     payload = result_csv(result)
     if os.getenv("PETROVICH_LOCAL_EXPORT") == "1":
         if st.button("Сохранить CSV на компьютере", key="local_export"):
@@ -284,7 +290,7 @@ def show_batch(base, predict):
     button[data-testid="stBaseButton-elementToolbar"][aria-label="Download as CSV"] {display:none!important}
     </style>""")
     st.dataframe(result, key="forecast_table", hide_index=True, width="stretch",
-                 column_config={column:st.column_config.NumberColumn(format="%.2f", width=365)})
+                 column_config={effort.COLUMN:st.column_config.NumberColumn(format="%.2f"), column:st.column_config.NumberColumn(format="%.2f", width=365)})
     load_count = sum(reason == "Применена медиана за 30 суток" for _, reason in issues)
     if load_count:
         st.caption(f"Для {load_count} строк использована медиана количества инициатив за 30 суток ({DEFAULT_LOAD}).")
