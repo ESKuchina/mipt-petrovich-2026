@@ -12,7 +12,7 @@ class Both(unittest.TestCase):
         a=effort.estimate(card)
         b=effort.estimate(card,document('INITIATIVE-6004'))
         self.assertGreater(a,0)
-        self.assertGreater(b,0)
+        self.assertEqual(b,74.69)
         self.assertEqual(a,effort.estimate(dict(card,target=9999,**{'Трудозатраты (в часах)':10})))
 
     def test_export(self):

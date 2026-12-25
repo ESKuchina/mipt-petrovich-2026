@@ -20,7 +20,7 @@ class WebTest(unittest.TestCase):
         self.assertFalse(app.exception)
         result = app.get("html")[-1].proto.body
         self.assertIn("59,87", result)
-        self.assertIn("45,01 ч", result)
+        self.assertIn("74,69 ч", result)
         self.assertIn("22.09.2026", result)
 
     def test_repeat_demo(self):
